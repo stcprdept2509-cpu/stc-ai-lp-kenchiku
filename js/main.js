@@ -111,9 +111,7 @@
   function setupScenes() {
     const near = stillOnly ? null : new IntersectionObserver((entries) => {
       entries.forEach(({ target, isIntersecting }) => {
-        if (!isIntersecting) return;
-        near.unobserve(target);
-        sceneByFigure.get(target).load();
+        sceneByFigure.get(target).approach(isIntersecting);
       });
     }, { rootMargin: `${Math.max(700, Math.round(window.innerHeight * 1.2))}px 0px` });
     const visible = canObserve ? new IntersectionObserver((entries) => {
@@ -131,6 +129,7 @@
       let state = 'idle';
       let loaded = false;
       let inView = false;
+      let isNear = false;
       let ratio = 0;
       let attempt = 0;
 
@@ -154,6 +153,22 @@
         loaded = true;
         video.load();
         return true;
+      }
+
+      function approach(arrived) {
+        isNear = arrived;
+        if (arrived) load();
+        else release();
+      }
+
+      // 急いで通り過ぎた場面は、届ききっていない映像の受け取りを止める（この先の場面と建物の絵を待たせない）
+      function release() {
+        if (!loaded || isNear || inView || state !== 'idle') return;
+        const { buffered, duration } = video;
+        if (buffered?.length && buffered.end(buffered.length - 1) >= duration - 0.1) return;
+        loaded = false;
+        video.classList.remove('is-on');
+        source.clear();
       }
 
       function stop() {
@@ -235,6 +250,7 @@
           }
         }
         update();
+        if (!stillOnly) release();
       }
 
       if (!stillOnly) {
@@ -255,7 +271,7 @@
 
       if (morning && stillOnly) root.classList.add('is-asa');
 
-      const scene = { load, observe, update };
+      const scene = { approach, observe, update };
       sceneByFigure.set(figure, scene);
       scenes.push(scene);
       near?.observe(figure);
@@ -565,7 +581,7 @@
         if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
         building.classList.add('is-near');
         near.unobserve(building);
-      }, { rootMargin: '1600px 0px' });
+      }, { rootMargin: '6000px 0px' });
       near.observe(building);
     } else {
       building.classList.add('is-near');
